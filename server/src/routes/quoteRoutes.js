@@ -125,9 +125,12 @@ router.post('/', async (req, res) => {
     preferredDate = date
   }
 
-  const client = await pool.connect()
+  let client
 
   try {
+    // Establish database connection inside try block
+    client = await pool.connect()
+
     await client.query('BEGIN')
 
     // Create or update the customer
@@ -206,19 +209,19 @@ router.post('/', async (req, res) => {
       }),
     ])
 
-    // Log individual email failures
+    // Log individual email results
     emailResults.forEach((result, index) => {
-      if (result.status === 'rejected') {
-        const recipient = index === 0 ? 'Business' : 'Customer'
+      const recipient = index === 0 ? 'Business' : 'Customer'
 
+      if (result.status === 'rejected') {
         console.error(
           `${recipient} quote notification failed:`,
           result.reason?.message || 'Unknown email error',
         )
       } else {
-        const recipient = index === 0 ? 'Business' : 'Customer'
-
-        console.log(`${recipient} quote notification sent successfully.`)
+        console.log(
+          `${recipient} quote notification sent successfully.`,
+        )
       }
     })
 
@@ -232,16 +235,21 @@ router.post('/', async (req, res) => {
       },
     })
   } catch (error) {
-    await client.query('ROLLBACK').catch(() => {})
+    if (client) {
+      await client.query('ROLLBACK').catch(() => {})
+    }
 
-    console.error('Quote submission error:', error.message)
+    console.error(
+      'Quote submission error:',
+      error.stack || error,
+    )
 
     return res.status(500).json({
       success: false,
       message: 'Unable to submit your request at this time. Please try again.',
     })
   } finally {
-    client.release()
+    client?.release()
   }
 })
 
